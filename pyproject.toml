@@ -1,17 +1,69 @@
 [project]
-name = "agentic-document-preprocessing"
+name = "agentic_document_preprocessing"
 version = "0.1.0"
-description = "Add your description here"
+description = "Agentic preprocessing of German/English tender PDFs into hierarchical Markdown for RAG"
 readme = "README.md"
-authors = [
-    { name = "Shabarees", email = "shabarees90@gmail.com" }
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.4",
 ]
-requires-python = ">=3.13"
-dependencies = []
+
+[project.optional-dependencies]
+docling = [
+    "docling>=2.154.0",
+]
 
 [project.scripts]
-agentic-document-preprocessing = "agentic_document_preprocessing:main"
+document-agent = "agentic_document_preprocessing.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.12.15,<0.13.0"]
+requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "bandit>=1.9.4",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
+    "reportlab>=5.1.2",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
+]
+
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "N", "C4", "PTH", "D"]
+ignore = ["SIM905", "D401", "D203", "D213", "D105", "D107", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "E501"]
+"scripts/**" = ["D", "S603", "S607", "E501"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["src", "tests", "scripts"]
+
+[[tool.mypy.overrides]]
+module = ["docling.*", "pypdfium2.*", "reportlab.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["docling_core.*"]
+ignore_missing_imports = true  # Lets mypy pass without the docling extra installed.
+implicit_reexport = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
