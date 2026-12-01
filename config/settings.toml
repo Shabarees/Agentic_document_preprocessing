@@ -1,0 +1,16 @@
+
+[ingest]
+# set to false by default as only digital pdf are expected to be encountred
+do_ocr = false 
+
+# for future use incase ocr is required, en and de are the language of the documents
+ocr_languages = ["de", "en"] 
+
+# if the table is present in the pdf.
+table_structure = true       
+
+# usefull for buliding the doctree and checking against it. 
+read_pdf_outline = true    
+
+# since we buliding the doc tree we set to default flase.
+docling_heading_hierarchy = false  

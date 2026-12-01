@@ -1,23 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import tomllib
-from configparser import _Section
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class Base(BaseModel):
-    """Base class for every settings section.
-
-    ``extra="forbid"`` makes a typo in settings.toml (for example
-    ``do_orc = true``) an error instead of being silently ignored.
-    """
-
+class config_setting(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class IngestSettings(_Section):
+class IngestSettings(config_setting):
     """How the PDF is converted by Docling (stage 0)."""
 
     do_ocr: bool = False  # Tender PDFs are digital, so OCR is off (decision D-003).
@@ -37,14 +31,14 @@ class IngestSettings(_Section):
     )
 
 
-class LanguageSettings(_Section):
+class LanguageSettings(config_setting):
     """Stopword-based language detection (stage 1)."""
 
     min_chars: int = 40  # Blocks shorter than this get no per-block language.
     min_margin: float = 0.02  # Required difference between DE and EN scores.
 
 
-class RenderSettings(_Section):
+class RenderSettings(config_setting):
     """How a ``DocTree`` is written as Markdown."""
 
     default_heading_level: int = Field(default=2, ge=1, le=6)
@@ -53,13 +47,13 @@ class RenderSettings(_Section):
     front_matter: bool = True
 
 
-class EvalSettings(_Section):
+class EvalSettings(config_setting):
     """Thresholds used by the evaluation harness."""
 
     heading_match_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
 
 
-class Settings(Base):
+class Settings(config_setting):
     """All settings. Missing sections fall back to the defaults above."""
 
     ingest: IngestSettings = Field(default_factory=IngestSettings)
@@ -75,3 +69,8 @@ class Settings(Base):
         with path.open("rb") as handle:
             data = tomllib.load(handle)
         return cls.model_validate(data)
+
+    def fingerprint(self) -> str:
+        """Short, stable hash of all settings, stored in run.json and in evaluation reports."""
+        canonical = self.model_dump_json()
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
