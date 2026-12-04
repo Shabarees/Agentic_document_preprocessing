@@ -12,9 +12,7 @@ class config_setting(BaseModel):
 
 
 class IngestSettings(config_setting):
-    """How the PDF is converted by Docling (stage 0)."""
-
-    do_ocr: bool = False  # Tender PDFs are digital, so OCR is off (decision D-003).
+    do_ocr: bool = False
     ocr_languages: list[str] = Field(default_factory=lambda: ["de", "en"])
     table_structure: bool = True  # Needed later for Leistungsverzeichnis tables.
     read_pdf_outline: bool = True  # PDF bookmarks become ``DocTree.toc``.
