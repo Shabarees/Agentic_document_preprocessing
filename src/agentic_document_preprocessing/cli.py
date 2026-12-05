@@ -8,9 +8,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-# settings model and the pipeline that does the actual conversion
+# the docling baseline pipeline and the settings model
+from agentic_document_preprocessing.baseline import docling_baseline, input_pdf
 from agentic_document_preprocessing.configuration import Settings
-from agentic_document_preprocessing.pipeline import convert_pipeline
 
 # cli.py -> agentic_document_preprocessing -> src -> project root
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configuration" / "settings.toml"
@@ -27,7 +27,10 @@ def argument_parser() -> argparse.ArgumentParser:
             Command line interface.
 
             examples:
-              document-agent convert tender.pdf --out out/
+              document-agent convert docling tender my_tender
+              document-agent convert agentic tender.pdf my_tender
+
+            the pdf is read from data/input/, the result goes to data/output/<output_name>/
             """
         ),
     )
@@ -42,12 +45,14 @@ def argument_parser() -> argparse.ArgumentParser:
     # every task (convert, later eval and draft-gold) is its own sub-command
     commands = parser.add_subparsers(dest="command", required=True)
 
-    # convert takes the pdf path and the folder where the output is written
+    # convert takes the pipeline, the pdf name in data/input and the name of the output
     convert = commands.add_parser(
         "convert", help="converts a digital pdf into hierarchical Markdown file"
     )
-    convert.add_argument("source", type=Path, help="path to the input PDF")
-    convert.add_argument("--out", type=Path, default=Path("out"))
+    # docling is the baseline, agentic is the agent pipeline on top of it
+    convert.add_argument("pipeline", choices=["docling", "agentic"], help="which pipeline to run")
+    convert.add_argument("pdf_name", help="pdf file in data/input (.pdf ending optional)")
+    convert.add_argument("output_name", help="name of the output folder in data/output")
 
     return parser
 
@@ -71,13 +76,15 @@ def execute_subcommand(args: argparse.Namespace) -> int:
     print(f"Using settings from: {config_file if config_file else 'built-in defaults'}")
 
     if args.command == "convert":
-        # check the pdf exists before starting the pipeline
-        if not args.source.is_file():
-            msg = f"input file not found: {args.source}"
-            raise FileNotFoundError(msg)
-        result = convert_pipeline(args.source, args.out, settings, config_file)
-        print(result.markdown_path)
-        return 0
+        # check the pdf exists in data/input before starting the pipeline
+        source = input_pdf(args.pdf_name)
+        if args.pipeline == "docling":
+            result = docling_baseline(source, args.output_name, settings, config_file)
+            print(result.markdown_path)
+            return 0
+        # agentic pipeline is not built yet, the cli prints a one-line error
+        msg = "agentic pipeline not built yet"
+        raise NotImplementedError(msg)
 
     # unknown sub-command, argparse should never let us get here
     return 2
