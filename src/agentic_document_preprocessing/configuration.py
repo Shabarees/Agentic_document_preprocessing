@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# hashlib for the settings fingerprint, tomllib to read settings.toml
 import hashlib
 import tomllib
 from pathlib import Path
@@ -7,12 +8,17 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# base for every settings section, extra="forbid" so a typo in settings.toml fails loudly
+# and frozen=True so settings cannot change in the middle of a run
 class config_setting(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+# settings for reading the pdf with docling (stage 0)
 class IngestSettings(config_setting):
+    # only digital pdfs are expected, so ocr is off by default
     do_ocr: bool = False
+    # for future use in case ocr is needed, documents are german and english
     ocr_languages: list[str] = Field(default_factory=lambda: ["de", "en"])
     table_structure: bool = True  # Needed later for Leistungsverzeichnis tables.
     read_pdf_outline: bool = True  # PDF bookmarks become ``DocTree.toc``.
@@ -54,11 +60,13 @@ class EvalSettings(config_setting):
 class Settings(config_setting):
     """All settings. Missing sections fall back to the defaults above."""
 
+    # one field per section in settings.toml
     ingest: IngestSettings = Field(default_factory=IngestSettings)
     language: LanguageSettings = Field(default_factory=LanguageSettings)
     render: RenderSettings = Field(default_factory=RenderSettings)
     eval: EvalSettings = Field(default_factory=EvalSettings)
 
+    # load() is called once by the cli with the resolved settings file
     @classmethod
     def load(cls, path: Path | None) -> Settings:
         """Read a TOML file, or return the defaults when ``path`` is None."""
@@ -68,6 +76,7 @@ class Settings(config_setting):
             data = tomllib.load(handle)
         return cls.model_validate(data)
 
+    # fingerprint() tells two runs apart when their settings are different
     def fingerprint(self) -> str:
         """Short, stable hash of all settings, stored in run.json and in evaluation reports."""
         canonical = self.model_dump_json()
