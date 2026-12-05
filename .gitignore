@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+
+# Source documents and pipeline outputs stay out of git (D-008).
+data/
+out/
+*.pdf
+!docs/learning.pdf
+!tests/fixtures/*.pdf
+
+# Secrets (Mistral API key etc.) live in .env, never in git.
+.env
+.env.*
