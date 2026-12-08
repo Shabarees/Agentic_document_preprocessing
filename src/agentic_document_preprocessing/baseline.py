@@ -31,6 +31,7 @@ def input_pdf(pdf_name: str) -> Path:
     """Return the path of ``pdf_name`` inside ``data/input``."""
     name = pdf_name if pdf_name.lower().endswith(".pdf") else f"{pdf_name}.pdf"
     path = INPUT_DIR / name
+    # check if the file exists, if not raise a FileNotFoundError
     if not path.is_file():
         msg = f"input file not found: {path}"
         raise FileNotFoundError(msg)
