@@ -27,7 +27,7 @@ def argument_parser() -> argparse.ArgumentParser:
             Command line interface.
 
             examples:
-              document-agent convert docling tender my_tender
+              document-agent convert docling tender.pdf my_tender
               document-agent convert agentic tender.pdf my_tender
 
             the pdf is read from data/input/, the result goes to data/output/<output_name>/
