@@ -39,9 +39,7 @@ def input_pdf(pdf_name: str) -> Path:
 
 
 # docling_baseline() is the baseline, docling does the layout and we only save the result
-def docling_baseline(
-    source: Path, output_name: str, settings: Settings, config_file: Path | None
-) -> ConvertResult:
+def docling_baseline(source: Path, output_name: str, settings: Settings) -> ConvertResult:
     """Convert ``source`` with Docling into ``data/output/<output_name>/``."""
     # imported here because docling is an optional extra and slow to import
     from docling.datamodel.base_models import InputFormat
@@ -49,7 +47,8 @@ def docling_baseline(
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     # one folder per output_name, everything of this run goes in there
-    work = OUTPUT_DIR / output_name
+    timestamp = datetime.now().strftime("%d-%m-%y_%H-%M-%S")
+    work = OUTPUT_DIR / f"{output_name}_{timestamp}"
     work.mkdir(parents=True, exist_ok=True)
 
     # take the docling options from the [ingest] section of settings.toml
@@ -76,7 +75,6 @@ def docling_baseline(
     manifest = {
         "pipeline": "docling",
         "source_file": str(source.relative_to(PROJECT_ROOT)),
-        "config_file": str(config_file) if config_file else None,
         "settings_fingerprint": settings.fingerprint(),
         "seconds": seconds,
         "outputs": [markdown_path.name, "00_docling.json"],

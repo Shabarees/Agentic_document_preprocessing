@@ -18,7 +18,8 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configuration" / "settin
 
 # argument_parser() parses the command line and returns an argparse.Namespace object.
 def argument_parser() -> argparse.ArgumentParser:
-    """Create the argparse object for the command line."""
+    """Argument parser for the command line interface."""
+    """Returns an ``argparse.ArgumentParser`` object."""
     """main parser
             │
             ├── --config                 global argument
@@ -35,7 +36,7 @@ def argument_parser() -> argparse.ArgumentParser:
                 │
                 └── add_parser("draft-gold")
                     └── ...              arguments for draft-gold"""
-
+    """Create the argparse object for the command line."""
     parser = argparse.ArgumentParser(
         prog="document-agent",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -96,7 +97,7 @@ def execute_subcommand(args: argparse.Namespace) -> int:
         # check the pdf exists in data/input before starting the pipeline
         source = input_pdf(args.pdf_name)
         if args.pipeline == "docling":
-            result = docling_baseline(source, args.output_name, settings, config_file)
+            result = docling_baseline(source, args.output_name, settings)
             print(result.markdown_path)
             return 0
         # agentic pipeline is not built yet, the cli prints a one-line error
