@@ -19,6 +19,23 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configuration" / "settin
 # argument_parser() parses the command line and returns an argparse.Namespace object.
 def argument_parser() -> argparse.ArgumentParser:
     """Create the argparse object for the command line."""
+    """main parser
+            │
+            ├── --config                 global argument
+            │
+            └── add_subparsers()         creates the subcommand mechanism
+                │
+                ├── add_parser("convert")    creates the convert command
+                │   ├── pipeline             argument for convert
+                │   └── pdf_name             argument for convert
+                |   └── output_name          argument for convert
+                │
+                ├── add_parser("evaluvate")   creates the eval command
+                │   └── ...              arguments for eval
+                │
+                └── add_parser("draft-gold")
+                    └── ...              arguments for draft-gold"""
+
     parser = argparse.ArgumentParser(
         prog="document-agent",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -27,7 +44,7 @@ def argument_parser() -> argparse.ArgumentParser:
             Command line interface.
 
             examples:
-              document-agent convert docling tender my_tender
+              document-agent convert docling tender.pdf my_tender
               document-agent convert agentic tender.pdf my_tender
 
             the pdf is read from data/input/, the result goes to data/output/<output_name>/
@@ -52,7 +69,7 @@ def argument_parser() -> argparse.ArgumentParser:
     # docling is the baseline, agentic is the agent pipeline on top of it
     convert.add_argument("pipeline", choices=["docling", "agentic"], help="which pipeline to run")
     convert.add_argument("pdf_name", help="pdf file in data/input (.pdf ending optional)")
-    convert.add_argument("output_name", help="name of the output folder in data/output")
+    convert.add_argument("output_name", help="name of the output file in data/output")
 
     return parser
 
