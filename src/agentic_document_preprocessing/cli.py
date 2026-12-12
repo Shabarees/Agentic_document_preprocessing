@@ -8,12 +8,14 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-# the docling baseline pipeline and the settings model
-from agentic_document_preprocessing.baseline import docling_baseline, input_pdf
+# the settings model and run_pipeline() that runs the chosen pipeline
 from agentic_document_preprocessing.configuration import Settings
+from agentic_document_preprocessing.pipeline import run_pipeline
 
 # cli.py -> agentic_document_preprocessing -> src -> project root
-DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configuration" / "settings.toml"
+# settings are only ever read from the configuration folder, never from an outside path
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "configuration"
+DEFAULT_CONFIG = CONFIG_DIR / "settings.toml"
 
 
 # argument_parser() parses the command line and returns an argparse.Namespace object.
@@ -47,18 +49,20 @@ def argument_parser() -> argparse.ArgumentParser:
             examples:
               document-agent convert docling tender.pdf my_tender
               document-agent convert agentic tender.pdf my_tender
+              document-agent --config experiment.toml convert docling tender my_tender
 
             the pdf is read from data/input/, the result goes to data/output/<output_name>/
+            settings are read from configuration/ (settings.toml unless --config is given)
             """
         ),
     )
 
-    # optional path to a different settings file, used for experiments
+    # optional name of a different settings file in configuration/, used for experiments
     parser.add_argument(
         "--config",
-        type=Path,
         default=None,
-        help=f"settings file (default: {DEFAULT_CONFIG} if it exists, else built-in defaults)",
+        metavar="NAME.toml",
+        help="settings file name inside configuration/ (default: settings.toml)",
     )
     # every task (convert, later eval and draft-gold) is its own sub-command
     commands = parser.add_subparsers(dest="command", required=True)
@@ -76,13 +80,22 @@ def argument_parser() -> argparse.ArgumentParser:
 
 
 # resolve_config() decides which settings file is used, given one wins over the default
-def resolve_config(given: Path | None) -> Path | None:
-    """Return the path to the settings file, or None if no settings file is found."""
+def resolve_config(given: str | None) -> Path | None:
+    """Return the settings file inside ``configuration/``, or None for built-in defaults."""
     if given is not None:
-        if not given.is_file():
-            msg = f"settings file not found: {given}"
+        # only a file name is allowed, no folders or paths like ../other.toml
+        if Path(given).name != given:
+            msg = f"give only a file name inside {CONFIG_DIR}, not a path: {given}"
+            raise ValueError(msg)
+        # only toml settings files are supported
+        if Path(given).suffix != ".toml":
+            msg = f"settings file must be a .toml file: {given}"
+            raise ValueError(msg)
+        path = CONFIG_DIR / given
+        if not path.is_file():
+            msg = f"settings file not found: {path}"
             raise FileNotFoundError(msg)
-        return given
+        return path
     return DEFAULT_CONFIG if DEFAULT_CONFIG.is_file() else None
 
 
@@ -94,11 +107,10 @@ def execute_subcommand(args: argparse.Namespace) -> int:
     print(f"Using settings from: {config_file if config_file else 'built-in defaults'}")
 
     if args.command == "convert":
-        # check the pdf exists in data/input before starting the pipeline
-        source = input_pdf(args.pdf_name)
+        # run_pipeline() reads the pdf from data/input and writes to data/output
         if args.pipeline == "docling":
-            result = docling_baseline(source, args.output_name, settings)
-            print(result.markdown_path)
+            result = run_pipeline(args.pdf_name, args.output_name, settings)
+            print(f"Success: {result.markdown_path}")
             return 0
         # agentic pipeline is not built yet, the cli prints a one-line error
         msg = "agentic pipeline not built yet"

@@ -1,16 +1,17 @@
-"""Run the stages in order and keep every intermediate result.
+"""Run a pipeline on one PDF and keep every result.
 
-Output layout for an input ``tender.pdf`` and ``--out out/``::
+The pdf is always read from ``data/input/`` and every run gets its own folder
+in ``data/output/``. Output layout for ``convert docling tender my_tender``::
 
-    out/tender/00_ingest.json     DocTree after stage 0
-    out/tender/01_language.json   DocTree after stage 1
-    out/tender/tender.md          Markdown of the last DocTree
-    out/tender/run.json           what ran, with which settings
+    data/output/my_tender_12-12-26_14-30-05/
+        my_tender.md        Markdown of the document
+        00_docling.json     Docling's own document (stage 0)
+        run.json            what ran, with which settings
 
-Keeping each JSON file means a later stage can be re-run alone, and the
-evaluation can compare any two stages (the ablation table in the thesis).
+The date and time in the folder name means a new run never overwrites an older
+one, so runs can be compared later (the ablation table in the thesis).
 
-After every stage, ``check_stage_output`` enforces the stage contract: the
+After every later stage, ``check_stage_output`` enforces the stage contract: the
 result is still a valid DocTree, block ids are unique, and not a single word
 was added or removed (decision D-006).
 """
@@ -21,17 +22,24 @@ import json
 import time
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from pydantic import ValidationError
-from tenderprep.config import Settings
-from tenderprep.ingest import ingest_file
-from tenderprep.lang import LanguageStage
-from tenderprep.render import render_markdown
-from tenderprep.schema import DocTree, word_counts
+
+from agentic_document_preprocessing.baseline import docling_convert
+from agentic_document_preprocessing.configuration import Settings
+from agentic_document_preprocessing.schema import DocTree, word_counts
+
+# project root -> data/input for raw pdfs, data/output for results
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+INPUT_DIR = PROJECT_ROOT / "data" / "input"
+OUTPUT_DIR = PROJECT_ROOT / "data" / "output"
 
 
+# a stage is anything with a name and a run(tree) -> tree method, used once
+# the rule-based and agent stages are built
 class Stage(Protocol):
     """Anything with a ``name`` and a ``run(tree) -> tree`` method is a stage."""
 
@@ -42,20 +50,18 @@ class Stage(Protocol):
         ...
 
 
-def build_stages(settings: Settings) -> list[Stage]:
-    """The stages that run after ingest, in order. New stages are added here."""
-    return [LanguageStage(settings.language)]
-
-
+# raised when a stage breaks the rules every stage must follow
 class StageContractError(RuntimeError):
     """A stage returned a tree that breaks the rules every stage must follow."""
 
 
+# all_words() counts every word, so we can see if a stage lost or added text
 def all_words(tree: DocTree) -> Counter[str]:
     """Every word of every block, of any kind (furniture and TOC included)."""
     return word_counts("\n".join(block.text for block in tree.blocks))
 
 
+# check_stage_output() is run after every stage, before its result is saved
 def check_stage_output(name: str, before: DocTree, after: DocTree) -> DocTree:
     """Validate a stage's result and return it re-validated.
 
@@ -83,54 +89,62 @@ def check_stage_output(name: str, before: DocTree, after: DocTree) -> DocTree:
     return checked
 
 
+# RunResult is what run_pipeline() gives back to the cli
 @dataclass(frozen=True)
 class RunResult:
     """Paths produced by one pipeline run."""
 
-    tree_paths: list[Path]
+    # the run folder, data/output/<output_name>_<date>_<time>
+    work_dir: Path
+    # path of the markdown file, the cli prints it at the end
     markdown_path: Path
+    # run.json with what ran and with which settings
+    manifest_path: Path
 
 
-def run_pipeline(
-    source: Path, out_dir: Path, settings: Settings, config_file: Path | None = None
-) -> RunResult:
-    """Ingest ``source``, apply every stage, and write JSON + Markdown."""
-    work = out_dir / source.stem
-    work.mkdir(parents=True, exist_ok=True)
-    for stale in work.glob("[0-9][0-9]_*.json"):
-        stale.unlink()  # Results of an earlier run must never be mixed with this one.
+# input_pdf() finds the raw pdf in data/input, the .pdf ending is optional
+def input_pdf(pdf_name: str) -> Path:
+    """Return the path of ``pdf_name`` inside ``data/input``."""
+    name = pdf_name if pdf_name.lower().endswith(".pdf") else f"{pdf_name}.pdf"
+    path = INPUT_DIR / name
+    # check if the file exists, if not raise a FileNotFoundError
+    if not path.is_file():
+        msg = f"input file not found: {path}"
+        raise FileNotFoundError(msg)
+    return path
 
+
+# output_dir() makes a new folder per run: <output_name>_<dd-mm-yy>_<HH-MM-SS>
+def output_dir(output_name: str) -> Path:
+    """Create and return ``data/output/<output_name>_<date>_<time>``."""
+    timestamp = datetime.now().strftime("%d-%m-%y_%H-%M-%S")
+    work = OUTPUT_DIR / f"{output_name}_{timestamp}"
+    # exist_ok=False so two runs in the same second never mix their files
+    work.mkdir(parents=True, exist_ok=False)
+    return work
+
+
+# run_pipeline() is called by the cli with the pdf name, output name and settings
+def run_pipeline(pdf_name: str, output_name: str, settings: Settings) -> RunResult:
+    """Read ``data/input/<pdf_name>``, run the baseline and write into a new run folder."""
+    # check the pdf first, so no empty output folder is made for a missing pdf
+    source = input_pdf(pdf_name)
+    work = output_dir(output_name)
+
+    # stage 0: docling baseline, later the rule-based and agent stages follow here
     timings: dict[str, float] = {}
     started = time.perf_counter()
-    tree = ingest_file(source, settings.ingest)
-    timings["ingest"] = round(time.perf_counter() - started, 3)
-    tree_paths = [_save(tree, work, 0, "ingest")]
+    outputs = docling_convert(source, work, output_name, settings)
+    timings["docling"] = round(time.perf_counter() - started, 3)
 
-    for index, stage in enumerate(build_stages(settings), start=1):
-        started = time.perf_counter()
-        tree = check_stage_output(stage.name, tree, stage.run(tree))
-        timings[stage.name] = round(time.perf_counter() - started, 3)
-        tree_paths.append(_save(tree, work, index, stage.name))
-
-    markdown_path = work / f"{source.stem}.md"
-    markdown_path.write_text(render_markdown(tree, settings.render), encoding="utf-8")
-
+    # run.json tells later which pdf, pipeline and settings made this output
     manifest = {
-        "source_file": tree.source_file,
-        "source_sha256": tree.source_sha256,
-        "config_file": str(config_file) if config_file else None,
+        "pipeline": "docling",
+        "source_file": str(source.relative_to(PROJECT_ROOT)),
         "settings_fingerprint": settings.fingerprint(),
-        "stages": tree.stages,
         "timings_seconds": timings,
-        "warnings": tree.warnings,
-        "outputs": [p.name for p in [*tree_paths, markdown_path]],
+        "outputs": [path.name for path in outputs],
     }
-    (work / "run.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return RunResult(tree_paths=tree_paths, markdown_path=markdown_path)
-
-
-def _save(tree: DocTree, work: Path, index: int, name: str) -> Path:
-    """Write the tree after a stage as ``NN_name.json``."""
-    path = work / f"{index:02d}_{name}.json"
-    tree.save(path)
-    return path
+    manifest_path = work / "run.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return RunResult(work_dir=work, markdown_path=outputs[0], manifest_path=manifest_path)
